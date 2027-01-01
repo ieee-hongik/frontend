@@ -14,6 +14,7 @@ import {
 } from './project-data'
 import type { ApplyBlock, DemoAccount, ProjectDraft } from './project-data'
 import { useProjectDemo } from './project-demo-store'
+import { ProjectMarkdown } from './project-markdown'
 
 export function ProjectLayout() {
   const account = useProjectDemo((state) => state.account)
@@ -68,6 +69,18 @@ export function ProjectLayout() {
               >
                 Project
               </Link>
+              {account !== 'guest' && account !== 'admin' && (
+                <Link
+                  to="/mypage"
+                  onClick={(event) => {
+                    event.currentTarget
+                      .closest('details')
+                      ?.removeAttribute('open')
+                  }}
+                >
+                  My Page
+                </Link>
+              )}
               {account === 'admin' && (
                 <Link
                   to="/admin/projects"
@@ -156,6 +169,46 @@ export function ProjectAdminBar() {
 
 export function ProjectTabs({ children }: { children: ReactNode }) {
   return <div className="project-tabs">{children}</div>
+}
+
+const projectAdminTabs = [
+  { id: 'recruit', label: '모집', route: 'preview' },
+  { id: 'selection', label: '선발', route: 'selection' },
+  { id: 'operations', label: '운영·종료', route: 'operations' },
+] as const
+
+export function ProjectAdminTabs({
+  active = 'recruit',
+  publishedId,
+}: {
+  active?: (typeof projectAdminTabs)[number]['id']
+  publishedId?: string
+} = {}) {
+  return (
+    <ProjectTabs>
+      {projectAdminTabs.map(({ id, label, route }) => {
+        if (id === active)
+          return (
+            <Button key={id} aria-current="page">
+              {label}
+            </Button>
+          )
+        return publishedId ? (
+          <ButtonLink
+            key={id}
+            tone="secondary"
+            to={`/admin/projects/${publishedId}/${route}`}
+          >
+            {label}
+          </ButtonLink>
+        ) : (
+          <Button key={id} tone="secondary" aria-disabled="true">
+            {label}
+          </Button>
+        )
+      })}
+    </ProjectTabs>
+  )
 }
 
 export function MessagePage({
@@ -252,15 +305,16 @@ export function ScheduleDetails({ draft }: { draft: ProjectDraft }) {
 export function NoticeContent({
   draft,
   preview = false,
+  status = getRecruitmentStatus(draft),
 }: {
   draft: ProjectDraft
   preview?: boolean
+  status?: string
 }) {
   const information = (
     <>
       <p className="project-notice-meta">
-        {draft.semester} · {audienceLabels[draft.audience]} ·{' '}
-        {getRecruitmentStatus(draft)}
+        {draft.semester} · {audienceLabels[draft.audience]} · {status}
       </p>
       <ScheduleDetails draft={draft} />
       <Artwork value={draft.poster} style="poster" />
@@ -280,13 +334,15 @@ export function NoticeContent({
 
   const qualification = (
     <>
-      <p className="project-multiline">
-        {qualificationSection?.replace(/^#{1,6}[^\n]*\n/, '') ||
+      <ProjectMarkdown
+        source={
+          qualificationSection?.replace(/^#{1,6}[^\n]*\n/, '') ||
           draft.eligibility ||
           (draft.audience === 'members'
             ? '현 학기 학회원이 지원할 수 있습니다.'
-            : '공고의 지원 조건을 확인해 주세요.')}
-      </p>
+            : '공고의 지원 조건을 확인해 주세요.')
+        }
+      />
       {draft.groups.length > 0 && (
         <ul className="project-bullets">
           <li>
@@ -344,8 +400,11 @@ export function NoticeContent({
           {draft.roles.length > 0 && <p>{draft.roles.join(' / ')}</p>}
         </Panel>
         <Panel title="프로젝트 소개">
-          <p className="project-multiline">{introduction}</p>
+          <ProjectMarkdown source={introduction} />
         </Panel>
+        {qualificationSection && (
+          <Panel title="지원 자격">{qualification}</Panel>
+        )}
         <Panel title="지원서 및 선발">{selection}</Panel>
       </>
     )
@@ -356,7 +415,7 @@ export function NoticeContent({
       {information}
       <section>
         <h2>프로젝트 소개</h2>
-        <p className="project-multiline">{introduction}</p>
+        <ProjectMarkdown source={introduction} />
       </section>
       <section>
         <h2>지원 자격</h2>

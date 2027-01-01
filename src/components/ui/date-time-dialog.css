@@ -1,0 +1,157 @@
+.ui-date-trigger {
+  width: 100%;
+  min-height: 52px;
+  padding-inline: 14px;
+  justify-content: space-between;
+  border-radius: 16px;
+  color: var(--ui-ink);
+  font-weight: 500;
+}
+
+.ui-date-dialog {
+  width: min(100% - 32px, 620px);
+  margin-top: min(11vh, 112px);
+  max-height: calc(100dvh - min(11vh, 112px) - 16px);
+  background: var(--ui-surface);
+}
+
+.ui-date-dialog .ui-dialog__content {
+  gap: 18px;
+}
+
+.ui-date-dialog .ui-dialog__actions {
+  justify-content: flex-start;
+}
+
+.ui-date-dialog .ui-dialog__actions > .ui-button {
+  flex: 0 1 210px;
+  min-width: 100px;
+}
+
+.ui-calendar {
+  display: grid;
+  width: min(100%, 340px);
+  min-height: 368px;
+  justify-self: center;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 4px;
+  padding: 8px 16px 10px;
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 8px 28px rgb(15 23 42 / 12%);
+}
+
+.ui-calendar :is(button, select) {
+  font: inherit;
+}
+
+.ui-calendar__header,
+.ui-calendar__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ui-calendar__header button,
+.ui-calendar__footer button,
+.ui-calendar__days button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ui-calendar__header button {
+  width: 38px;
+  height: 30px;
+  color: var(--ui-secondary-ink);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.ui-calendar__header strong {
+  font-size: 17px;
+}
+
+.ui-calendar__week,
+.ui-calendar__days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+}
+
+.ui-calendar__week {
+  padding-block: 3px;
+  color: var(--ui-secondary-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ui-calendar__days {
+  grid-auto-rows: 38px;
+  align-content: start;
+  font-size: 15px;
+}
+
+.ui-calendar__week :first-child,
+.ui-calendar__days button:nth-child(7n + 1) {
+  color: var(--ui-danger);
+}
+
+.ui-calendar__week :last-child,
+.ui-calendar__days button:nth-child(7n) {
+  color: #1d4ed8;
+}
+
+.ui-calendar button:hover {
+  background: #eff6ff;
+}
+
+.ui-calendar__days button[aria-current='date'] {
+  font-weight: 750;
+}
+
+.ui-calendar__days button[aria-pressed='true'] {
+  background: var(--ui-primary);
+  color: #fff;
+}
+
+.ui-calendar__footer button {
+  min-height: 30px;
+  padding-inline: 3px;
+  color: var(--ui-secondary-ink);
+  font-size: 13px;
+}
+
+.ui-calendar__footer button:first-child {
+  color: #1d4ed8;
+}
+
+.ui-date-dialog__time {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-secondary-ink);
+  font-size: 15px;
+}
+
+.ui-date-dialog__time select {
+  max-width: 56px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-ink);
+  font: inherit;
+}
+
+.ui-date-dialog :is(button, select):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .ui-date-dialog .ui-dialog__actions > .ui-button {
+    flex: 1 1 110px;
+  }
+}

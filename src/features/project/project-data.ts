@@ -48,6 +48,7 @@ export type ProjectNotice = {
   id: string
   draft: ProjectDraft
   publishedAt?: string
+  recruitmentCancellation?: { at: string; reason: string }
 }
 export type RecruitmentStatus =
   '모집 예정' | '모집 중' | '마감' | '진행 중' | '완료'
@@ -66,7 +67,8 @@ export type Application = {
   title: string
   semester: string
   submittedAt: string
-  account: DemoAccount
+  account?: DemoAccount
+  displayName?: string
   group: string
   firstRole: string
   secondRole: string

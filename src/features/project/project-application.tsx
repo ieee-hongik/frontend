@@ -28,6 +28,11 @@ import type {
 } from './project-data'
 import { useProjectDemo } from './project-demo-store'
 import {
+  emptySelection,
+  finalStage,
+  memberSelection,
+} from './project-selection-data'
+import {
   Actions,
   EligibilityDialog,
   MessagePage,
@@ -108,7 +113,9 @@ function ApplicationForm({
   const [leaving, setLeaving] = useState(false)
   const [edited, setEdited] = useState(false)
   const [blockedOnSubmit, setBlockedOnSubmit] = useState<ApplyBlock>()
-  const block = getApplyBlock(draft, account)
+  const block = notice.recruitmentCancellation
+    ? 'closed'
+    : getApplyBlock(draft, account)
   const detailUrl = editing ? '/projects/applications' : `/projects/${id}`
 
   function returnToDetail() {
@@ -402,7 +409,8 @@ function displayApplicationTitle(title: string) {
   return title.replace(/^A\.C\.T /, 'ACT ')
 }
 
-type OutcomePreview = 'rejected' | 'accepted' | 'selection' | 'participation'
+type OutcomePreview =
+  'rejected' | 'accepted' | 'passed' | 'selection' | 'participation'
 const applicationStatusPath = '/projects/applications'
 
 const endedApplicationExamples: Array<
@@ -488,6 +496,15 @@ const outcomePreviews = {
     actionLabel: '참여 포기하기',
     actionTone: 'danger-secondary',
   },
+  passed: {
+    title: '선발 결과',
+    heading: '통과',
+    description: ['다음 전형을 진행합니다.'],
+    primaryLabel: '확인',
+    primaryTone: 'secondary',
+    actionLabel: '선발 포기하기',
+    actionTone: 'danger-secondary',
+  },
   selection: {
     title: '선발을 포기하시겠습니까?',
     heading: '포기 후 재진입할 수 없습니다',
@@ -543,6 +560,8 @@ export function ProjectApplications({
   const account = useProjectDemo((state) => state.account)
   const applications = useProjectDemo((state) => state.applications)
   const notices = useProjectDemo((state) => state.notices)
+  const selections = useProjectDemo((state) => state.selections)
+  const updateSelection = useProjectDemo((state) => state.updateSelection)
   const cancelApplication = useProjectDemo((state) => state.cancelApplication)
   const withdrawDemoApplication = useProjectDemo(
     (state) => state.withdrawDemoApplication,
@@ -558,7 +577,7 @@ export function ProjectApplications({
   const [pendingCancel, setPendingCancel] = useState<string>()
   const [error, setError] = useState('')
   const [pdf, setPdf] = useState(false)
-  const [endedDialog, setEndedDialog] = useState<'retention' | 'activities'>()
+  const [showRetention, setShowRetention] = useState(false)
   const [outcomePreview, setOutcomePreview] = useState<{
     kind: OutcomePreview
     applicationId: string
@@ -583,9 +602,15 @@ export function ProjectApplications({
     )
 
   const completedExample =
-    completedId && withdrawals?.[completedId] === 'participation'
+    (completedId && withdrawals?.[completedId] === 'participation'
       ? findEndedExample(completedId)
-      : undefined
+      : undefined) ??
+    mine.find(
+      (application) =>
+        application.id === completedId &&
+        selections[application.noticeId]?.forfeits[application.id] ===
+          'participation',
+    )
   if (completedExample) {
     return (
       <div className="project-status-view">
@@ -617,6 +642,11 @@ export function ProjectApplications({
     const notice = noticeFor(application)
     const finished =
       Boolean(application.cancelledAt) ||
+      Boolean(notice?.recruitmentCancellation) ||
+      memberSelection(
+        application,
+        selections[application.noticeId] ?? emptySelection,
+      ).ended ||
       Boolean(notice && getRecruitmentStatus(notice.draft, clock) === '완료')
     return finished === ended
   })
@@ -634,12 +664,28 @@ export function ProjectApplications({
 
   function endedProjectActions(applicationId: string) {
     const example = findEndedExample(applicationId)
+    const application = mine.find((item) => item.id === applicationId)
+    const status =
+      application &&
+      memberSelection(
+        application,
+        selections[application.noticeId] ?? emptySelection,
+      )
+    const kind =
+      example?.result ??
+      (status?.accepted
+        ? 'accepted'
+        : status?.rejected
+          ? 'rejected'
+          : status?.stage
+            ? 'passed'
+            : undefined)
     return (
       <div className="project-status-card__actions project-status-card__actions--center">
         <Button
-          disabled={!example}
+          disabled={!kind}
           onClick={() => {
-            if (example) openOutcome(example.result, applicationId)
+            if (kind) openOutcome(kind, applicationId)
           }}
         >
           결과 확인하기
@@ -652,7 +698,9 @@ export function ProjectApplications({
         </ButtonLink>
         <Button
           tone="secondary"
-          disabled={!example || Boolean(withdrawals?.[applicationId])}
+          disabled={
+            example ? Boolean(withdrawals?.[applicationId]) : !status?.canSelect
+          }
           onClick={() => openOutcome('selection', applicationId)}
         >
           선발 포기하기
@@ -663,8 +711,40 @@ export function ProjectApplications({
 
   const previewKind = outcomePreview?.kind
   const outcome = previewKind && outcomePreviews[previewKind]
+  const previewApplication = mine.find(
+    ({ id }) => id === outcomePreview?.applicationId,
+  )
+  const previewSelection =
+    previewApplication && selections[previewApplication.noticeId]
+  const previewStatus =
+    previewApplication &&
+    memberSelection(previewApplication, previewSelection ?? emptySelection)
+  const previewNotice = previewApplication && noticeFor(previewApplication)
+  const previewStage = previewStatus?.stage
+  const actualTitle =
+    previewApplication &&
+    previewStage &&
+    previewApplication.title +
+      ' · ' +
+      (previewStage === finalStage
+        ? '최종'
+        : (previewNotice?.draft.stages.indexOf(previewStage) ?? 0) + 1 + '차') +
+      ' 결과'
+  const announcement =
+    previewApplication &&
+    previewSelection?.announcement &&
+    previewStage !== finalStage &&
+    previewStatus?.result === '통과' &&
+    previewNotice?.draft.stages[
+      previewNotice.draft.stages.indexOf(previewStage ?? '서류') + 1
+    ] === '면접'
+  const interview =
+    announcement &&
+    previewApplication &&
+    previewSelection.interviews[previewApplication.id]
   const previewWithdrawal =
-    outcomePreview && withdrawals?.[outcomePreview.applicationId]
+    previewStatus?.forfeit ??
+    (outcomePreview && withdrawals?.[outcomePreview.applicationId])
 
   function openOutcome(kind: OutcomePreview, applicationId: string) {
     setError('')
@@ -688,20 +768,35 @@ export function ProjectApplications({
       closeOutcome()
       return
     }
+    if (kind === 'passed') {
+      openOutcome('selection', applicationId)
+      return
+    }
 
-    const result = withdrawDemoApplication(applicationId, kind)
+    const result = previewApplication
+      ? updateSelection(previewApplication.noticeId, {
+          kind: 'forfeit',
+          id: applicationId,
+          value: kind,
+        })
+      : withdrawDemoApplication(applicationId, kind)
     if ('error' in result) {
       setError(result.error)
       return
     }
 
     closeOutcome()
-    if (kind === 'participation' && result.value === 'participation') {
+    if (
+      kind === 'participation' &&
+      (previewApplication || result.value === 'participation')
+    ) {
       void navigate(
         `${activePage}?participationComplete=${encodeURIComponent(applicationId)}`,
       )
       window.scrollTo(0, 0)
     }
+    if (kind === 'selection' && previewApplication)
+      void navigate(activePage + '?tab=ended')
   }
 
   return (
@@ -744,17 +839,38 @@ export function ProjectApplications({
           {matched.length
             ? matched.map((item) => {
                 const notice = noticeFor(item)
+                const selection = selections[item.noticeId] ?? emptySelection
+                const status = memberSelection(item, selection)
+                const correction = selection.corrections?.findLast(
+                  ({ applicationId }) => applicationId === item.id,
+                )
+                const statusLabel = notice?.recruitmentCancellation
+                  ? '모집 취소'
+                  : item.cancelledAt
+                    ? '지원 취소'
+                    : status.forfeit === 'selection'
+                      ? '선발 포기'
+                      : status.forfeit === 'participation'
+                        ? '참여 포기'
+                        : status.rejected
+                          ? '불합격'
+                          : status.accepted
+                            ? '최종 합격'
+                            : status.stage
+                              ? '선발 진행 중'
+                              : '접수 완료'
                 const canChange =
                   !item.cancelledAt &&
                   Boolean(
                     notice &&
+                    !notice.recruitmentCancellation &&
                     getRecruitmentStatus(notice.draft, clock) === '모집 중',
                   )
                 return (
                   <Panel
                     key={item.id}
                     className="project-status-card"
-                    title={`${displayApplicationTitle(item.title)} · ${item.cancelledAt ? '지원 취소' : '접수 완료'}`}
+                    title={`${displayApplicationTitle(item.title)} · ${statusLabel}`}
                   >
                     <p>
                       최초 제출 {formatShortDateTime(item.submittedAt)} ·{' '}
@@ -762,6 +878,17 @@ export function ProjectApplications({
                         ? `마지막 수정 ${formatShortDateTime(item.updatedAt)}`
                         : '마지막 수정 없음'}
                     </p>
+                    {correction && (
+                      <p role="status">
+                        {correction.stage === finalStage
+                          ? '최종'
+                          : (notice?.draft.stages.indexOf(correction.stage) ??
+                              0) +
+                            1 +
+                            '차'}{' '}
+                        결과 정정 · {correction.before} → {correction.after}
+                      </p>
+                    )}
                     {canChange && notice && (
                       <p>
                         {formatShortDateTime(notice.draft.recruitEnd)}까지
@@ -774,7 +901,14 @@ export function ProjectApplications({
                     {ended ? (
                       endedProjectActions(item.id)
                     ) : (
-                      <div className="project-status-card__actions">
+                      <div className="project-status-card__actions project-status-card__actions--center">
+                        {status.stage && (
+                          <Button
+                            onClick={() => openOutcome('passed', item.id)}
+                          >
+                            결과 확인하기
+                          </Button>
+                        )}
                         <ButtonLink
                           tone="secondary"
                           to={`${activePage}/${item.id}${querySuffix}`}
@@ -822,10 +956,7 @@ export function ProjectApplications({
                 유지됩니다.
               </p>
               <div className="project-status-card__actions project-status-card__actions--center">
-                <Button
-                  tone="secondary"
-                  onClick={() => setEndedDialog('retention')}
-                >
+                <Button tone="secondary" onClick={() => setShowRetention(true)}>
                   보관 안내 조회하기
                 </Button>
               </div>
@@ -834,12 +965,9 @@ export function ProjectApplications({
         </div>
         <Actions>
           {ended ? (
-            <Button
-              tone="secondary"
-              onClick={() => setEndedDialog('activities')}
-            >
+            <ButtonLink tone="secondary" to="/mypage">
               내 활동 조회하기
-            </Button>
+            </ButtonLink>
           ) : (
             <ButtonLink tone="secondary" to="/projects">
               &lt; Project 목록으로 돌아가기
@@ -882,36 +1010,35 @@ export function ProjectApplications({
         </Dialog>
       )}
 
-      {ended && endedDialog && (
+      {ended && showRetention && (
         <Dialog
-          title={
-            endedDialog === 'retention' ? '지원서 원문 보관 종료' : '내 활동'
-          }
+          title="지원서 원문 보관 종료"
           className="project-dialog--application-cancel"
-          onDismiss={() => setEndedDialog(undefined)}
+          onDismiss={() => setShowRetention(false)}
           actions={
-            <Button tone="secondary" onClick={() => setEndedDialog(undefined)}>
+            <Button tone="secondary" onClick={() => setShowRetention(false)}>
               확인
             </Button>
           }
         >
-          {endedDialog === 'retention' ? (
-            <div className="project-dialog-note">
-              <strong>지원 사실과 결과는 유지됩니다</strong>
-              <p>
-                해당 지원자에게 마지막으로 공개된 결과 이벤트 후 7일이 지나
-                지원서 원문과 PDF를 더 이상 제공하지 않습니다.
-              </p>
-            </div>
-          ) : (
-            <p>참여를 완료한 활동이 없습니다.</p>
-          )}
+          <div className="project-dialog-note">
+            <strong>지원 사실과 결과는 유지됩니다</strong>
+            <p>
+              해당 지원자에게 마지막으로 공개된 결과 이벤트 후 7일이 지나 지원서
+              원문과 PDF를 더 이상 제공하지 않습니다.
+            </p>
+          </div>
         </Dialog>
       )}
 
-      {ended && outcome && (
+      {outcome && (
         <Dialog
-          title={outcome.title}
+          title={
+            actualTitle &&
+            ['passed', 'accepted', 'rejected'].includes(previewKind ?? '')
+              ? actualTitle
+              : outcome.title
+          }
           className={
             previewKind === 'selection'
               ? 'project-dialog--outcome project-dialog--outcome-selection'
@@ -927,7 +1054,11 @@ export function ProjectApplications({
                 className="project-dialog__wide-action"
                 tone={outcome.actionTone}
                 disabled={
-                  previewKind !== 'rejected' && Boolean(previewWithdrawal)
+                  (previewKind !== 'rejected' && Boolean(previewWithdrawal)) ||
+                  (previewKind === 'accepted' &&
+                    Boolean(previewStatus && !previewStatus.canParticipate)) ||
+                  (previewKind === 'passed' &&
+                    Boolean(previewStatus && !previewStatus.canSelect))
                 }
                 onClick={advanceOutcome}
               >
@@ -938,9 +1069,32 @@ export function ProjectApplications({
         >
           <div className="project-dialog-note">
             <strong>{outcome.heading}</strong>
-            {outcome.description.map((line) => (
+            {(previewApplication && previewKind === 'accepted'
+              ? [
+                  previewStatus?.confirmed
+                    ? '참여가 확정되었습니다.'
+                    : formatShortDateTime(previewSelection?.deadline ?? '') +
+                      '까지 참여 포기를 제출하지 않으면 참여가 자동 확정됩니다.',
+                ]
+              : previewApplication && previewKind === 'participation'
+                ? [
+                    previewApplication.title +
+                      ' 자동 참여 확정 대상에서 제외됩니다.',
+                  ]
+                : outcome.description
+            ).map((line) => (
               <p key={line}>{line}</p>
             ))}
+            {announcement && (
+              <p className="project-multiline">
+                {previewSelection.announcement}
+              </p>
+            )}
+            {interview && (
+              <p>
+                {formatShortDateTime(interview.date)} · {interview.place}
+              </p>
+            )}
           </div>
           {error && (
             <p className="ui-field__error" role="alert">

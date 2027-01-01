@@ -8,6 +8,9 @@ import {
   getRecruitmentStatus,
 } from './project-data'
 import { useProjectDemo } from './project-demo-store'
+import { RecruitmentCancellationDialog } from './project-recruitment-dialogs'
+import { managedStatus } from './project-selection-data'
+import { SelectionFrame } from './project-selection-ui'
 import {
   Actions,
   MessagePage,
@@ -19,13 +22,20 @@ import {
 
 export function AdminProjects() {
   const notices = useProjectDemo((state) => state.notices)
+  const selections = useProjectDemo((state) => state.selections)
   const [params] = useSearchParams()
   const published = notices.find(
     (notice) => notice.id === params.get('published'),
   )
+  const completed = notices.filter(
+    (notice) =>
+      selections[notice.id]?.endedAt || selections[notice.id]?.cancelledAt,
+  )
   const managing = notices.filter(
     (notice) =>
-      !notice.publishedAt || getRecruitmentStatus(notice.draft) !== '완료',
+      !completed.includes(notice) &&
+      (!notice.publishedAt ||
+        managedStatus(notice, selections[notice.id]) !== '완료'),
   )
 
   return (
@@ -61,14 +71,17 @@ export function AdminProjects() {
                   </tr>
                 </thead>
                 <tbody>
-                  {managing.map(({ id, draft, publishedAt }) => {
+                  {managing.map((notice) => {
+                    const { id, draft, publishedAt } = notice
                     const capacity = getProjectCapacity(draft)
                     return (
                       <tr key={id}>
                         <td>{draft.title || '새 프로젝트'}</td>
                         <td>{draft.semester}</td>
                         <td>
-                          {publishedAt ? getRecruitmentStatus(draft) : '초안'}
+                          {publishedAt
+                            ? managedStatus(notice, selections[id])
+                            : '초안'}
                         </td>
                         <td>{capacity ? `${capacity}명` : '미설정'}</td>
                         <td>
@@ -83,21 +96,17 @@ export function AdminProjects() {
                             >
                               {publishedAt ? '공고 관리' : '이어서 작성하기'}
                             </ButtonLink>
-                            <Button tone="secondary" aria-disabled="true">
-                              참여자 관리
-                            </Button>
-                            {publishedAt && draft.featured && (
-                              <Button tone="secondary" aria-disabled="true">
-                                대표 공고
-                              </Button>
-                            )}
-                            {publishedAt && id === published?.id && (
+                            {publishedAt ? (
                               <ButtonLink
                                 tone="secondary"
-                                to={`/projects/${id}`}
+                                to={`/admin/projects/${id}/operations`}
                               >
-                                공개 공고 보기
+                                참여자 관리
                               </ButtonLink>
+                            ) : (
+                              <Button tone="secondary" disabled>
+                                참여자 관리
+                              </Button>
                             )}
                           </div>
                         </td>
@@ -119,6 +128,16 @@ export function AdminProjects() {
         </Panel>
         <Panel title="완료된 활동">
           <p>완료된 프로젝트의 참여 및 기여 이력을 확인합니다.</p>
+          {completed.map((item) => (
+            <p key={item.id} className="project-margin-top">
+              <ButtonLink
+                tone="secondary"
+                to={`/admin/projects/${item.id}/operations`}
+              >
+                {item.draft.title} · {managedStatus(item, selections[item.id])}
+              </ButtonLink>
+            </p>
+          ))}
           <ButtonLink
             className="project-margin-top"
             tone="secondary"
@@ -139,8 +158,13 @@ export function AdminProjectPreview() {
     state.notices.find((item) => item.id === projectId),
   )
   const publish = useProjectDemo((state) => state.publish)
+  const setFeatured = useProjectDemo((state) => state.setFeatured)
+  const cancelRecruitment = useProjectDemo((state) => state.cancelRecruitment)
+  const selection = useProjectDemo((state) => state.selections[projectId ?? ''])
   const [confirm, setConfirm] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
   const [error, setError] = useState('')
+  const [featuredMessage, setFeaturedMessage] = useState('')
   if (!notice)
     return (
       <MessagePage
@@ -149,6 +173,74 @@ export function AdminProjectPreview() {
       />
     )
   const { id, draft, publishedAt } = notice
+
+  if (publishedAt) {
+    const canCancel =
+      !notice.recruitmentCancellation &&
+      !selection?.published.length &&
+      ['모집 중', '모집 예정'].includes(getRecruitmentStatus(draft))
+    return (
+      <SelectionFrame
+        notice={notice}
+        section="recruit"
+        title="모집 공고"
+        description="게시한 공고의 공개 내용을 확인합니다."
+      >
+        <Panel title="게시 설정 · 대표 공고 / 이미지">
+          <label className="project-check project-editor-featured">
+            <input
+              type="checkbox"
+              checked={Boolean(draft.featured)}
+              disabled={Boolean(notice.recruitmentCancellation)}
+              onChange={(event) => {
+                const featured = event.currentTarget.checked
+                const result = setFeatured(id, featured)
+                setFeaturedMessage(
+                  'error' in result
+                    ? result.error
+                    : featured
+                      ? '대표 공고로 지정했습니다.'
+                      : '대표 공고 지정을 해제했습니다.',
+                )
+              }}
+            />
+            대표 공고로 지정
+          </label>
+          {featuredMessage && <p role="status">{featuredMessage}</p>}
+        </Panel>
+        {notice.recruitmentCancellation && (
+          <Panel title="모집 취소">
+            <p>{notice.recruitmentCancellation.reason}</p>
+          </Panel>
+        )}
+        <NoticeContent
+          draft={draft}
+          status={managedStatus(notice, selection)}
+        />
+        <Actions compact>
+          <ButtonLink tone="secondary" to={`/projects/${id}`}>
+            공개 공고 보기
+          </ButtonLink>
+          {canCancel && (
+            <Button tone="danger-secondary" onClick={() => setCancelOpen(true)}>
+              모집 취소하기
+            </Button>
+          )}
+        </Actions>
+        {cancelOpen && (
+          <RecruitmentCancellationDialog
+            published
+            onDismiss={() => setCancelOpen(false)}
+            onConfirm={(reason) => {
+              const result = cancelRecruitment(id, reason)
+              if ('error' in result) return result.error
+              setCancelOpen(false)
+            }}
+          />
+        )}
+      </SelectionFrame>
+    )
+  }
 
   function confirmPublish() {
     const result = publish(id)
@@ -173,23 +265,17 @@ export function AdminProjectPreview() {
         <NoticeContent draft={draft} preview />
       </div>
       <Actions>
-        {publishedAt ? (
-          <ButtonLink to={`/projects/${id}`}>공개 공고 보기</ButtonLink>
-        ) : (
-          <>
-            <ButtonLink tone="secondary" to={`/admin/projects/${id}/edit`}>
-              작성 화면으로 돌아가기
-            </ButtonLink>
-            <Button
-              onClick={() => {
-                setError('')
-                setConfirm(true)
-              }}
-            >
-              공고 게시하기
-            </Button>
-          </>
-        )}
+        <ButtonLink tone="secondary" to={`/admin/projects/${id}/edit`}>
+          작성 화면으로 돌아가기
+        </ButtonLink>
+        <Button
+          onClick={() => {
+            setError('')
+            setConfirm(true)
+          }}
+        >
+          공고 게시하기
+        </Button>
       </Actions>
       {confirm && (
         <Dialog

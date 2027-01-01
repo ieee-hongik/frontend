@@ -11,6 +11,10 @@ import {
   Textarea,
 } from '../../components/ui/controls'
 import {
+  DateTimeDialog,
+  DateTimeTrigger,
+} from '../../components/ui/date-time-dialog'
+import {
   blankDraft,
   checkDraft,
   currentSemester,
@@ -21,17 +25,28 @@ import {
 } from './project-data'
 import type { ProjectDraft, Question } from './project-data'
 import { useProjectDemo } from './project-demo-store'
+import { ProjectMarkdown } from './project-markdown'
+import { RecruitmentCancellationDialog } from './project-recruitment-dialogs'
+import { SelectionDialog, SelectionDialogNote } from './project-selection-ui'
 import {
   Actions,
   Artwork,
   MessagePage,
   PageHeading,
   ProjectAdminBar,
-  ProjectTabs,
+  ProjectAdminTabs,
 } from './project-shared'
 
 type EditorDialog =
-  'activity' | 'group' | 'role' | 'question' | 'stages' | 'leave' | 'delete'
+  | 'activity'
+  | 'group'
+  | 'role'
+  | 'question'
+  | 'stages'
+  | 'cancel'
+  | 'delete'
+  | 'recruitStart'
+  | 'recruitEnd'
 const permittedImages = ['image/png', 'image/jpeg', 'image/webp']
 const imageLimit = 500 * 1024
 const bodyPlaceholder = [
@@ -86,7 +101,6 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
   const [draft, setDraft] = useState(initial ?? blankDraft)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
-  const [edited, setEdited] = useState(false)
   const [pendingImage, setPendingImage] = useState(false)
   const [dialog, setDialog] = useState<EditorDialog>()
   const [entry, setEntry] = useState('')
@@ -102,12 +116,13 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
     setDraft((current) => ({ ...current, [key]: value }))
     setErrors((current) => ({ ...current, [key]: '' }))
     setError('')
-    setEdited(true)
   }
 
   function openDialog(kind: EditorDialog) {
     setEntry('')
-    setQuantity(1)
+    setQuantity(
+      kind === 'group' ? 24 : kind === 'stages' ? draft.stages.length + 1 : 1,
+    )
     setSelectionError('')
     setDialog(kind)
   }
@@ -216,6 +231,17 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
     openDialog('question')
   }
 
+  function addStage() {
+    const stage = stages.find((candidate) => candidate === entry)
+    if (!stage || draft.stages.includes(stage)) {
+      setSelectionError('추가할 전형 유형을 선택해 주세요.')
+      return
+    }
+    const ordered = draft.stages.toSpliced(quantity - 1, 0, stage)
+    update('stages', ordered)
+    closeDialog()
+  }
+
   function saveQuestion() {
     if (
       !question ||
@@ -250,6 +276,10 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
   }
 
   const activityError = errors.activityStart || errors.activityEnd
+  const questionIndex = draft.questions.findIndex(
+    (item) => item.id === question?.id,
+  )
+  const extraQuestion = questionIndex === -1 || questionIndex >= 2
   const termOptions = [
     ...new Set([semester, nextSemester(semester), draft.semester]),
   ]
@@ -270,21 +300,23 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
         }
         description="프로젝트 성격에 필요한 항목만 설정하세요."
       />
-      <ProjectTabs>
-        <Button aria-current="page">모집</Button>
-        <Button tone="secondary" aria-disabled="true">
-          선발
-        </Button>
-        <Button tone="secondary" aria-disabled="true">
-          운영·종료
-        </Button>
-      </ProjectTabs>
+      <ProjectAdminTabs />
       <form
         className="project-stack project-editor"
         noValidate
         onSubmit={preview}
       >
         <Panel title="프로젝트 기본 정보">
+          {id && (
+            <div className="project-draft-settings">
+              <Button
+                tone="danger-secondary"
+                onClick={() => openDialog('delete')}
+              >
+                초안 삭제하기
+              </Button>
+            </div>
+          )}
           <div className="project-fields">
             <Field id="notice-title" label="프로젝트명" error={errors.title}>
               <Input
@@ -384,19 +416,12 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
               ] as const
             ).map(([key, label]) => (
               <Field key={key} id={key} label={label} error={errors[key]}>
-                <div className="project-date-field" data-empty={!draft[key]}>
-                  <Input
-                    id={key}
-                    type="datetime-local"
-                    required
-                    value={draft[key]}
-                    error={errors[key]}
-                    onChange={(event) => update(key, event.currentTarget.value)}
-                  />
-                  {!draft[key] && (
-                    <span aria-hidden="true">날짜·시간 선택</span>
-                  )}
-                </div>
+                <DateTimeTrigger
+                  id={key}
+                  value={draft[key]}
+                  invalid={Boolean(errors[key])}
+                  onClick={() => openDialog(key)}
+                />
               </Field>
             ))}
             <Field id="activity-mode" label="활동 기간 입력 방식">
@@ -598,10 +623,14 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
               />
             </Field>
             <div
-              className="project-preview-body project-multiline"
+              className="project-preview-body"
               aria-label="공고 본문 미리보기"
             >
-              {draft.description.replace(/^#{1,6}\s+/gm, '')}
+              {draft.description.trim() ? (
+                <ProjectMarkdown source={draft.description} />
+              ) : (
+                <p>왼쪽에 입력한 Markdown이 여기에 표시됩니다.</p>
+              )}
             </div>
           </div>
         </Panel>
@@ -628,6 +657,7 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
           <Button
             className="project-margin-top project-editor-add"
             tone="secondary"
+            disabled={draft.questions.length >= 4}
             onClick={() => openQuestion()}
           >
             + 질문 추가하기
@@ -641,9 +671,29 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
               : '심사 단계 없음 → 최종 결과 발표'}
           </p>
           <p>심사 없이 신청자를 확인한 뒤 최종 결과만 발표할 수 있습니다.</p>
+          {draft.stages.length > 0 && (
+            <div className="project-editor-stage-list">
+              {draft.stages.map((stage, index) => (
+                <Button
+                  key={stage}
+                  tone="secondary"
+                  aria-label={stage + ' 단계 삭제'}
+                  onClick={() =>
+                    update(
+                      'stages',
+                      draft.stages.filter((item) => item !== stage),
+                    )
+                  }
+                >
+                  {index + 1}차 {stage === '서류' ? '지원서 심사' : stage} ×
+                </Button>
+              ))}
+            </div>
+          )}
           <Button
             className="project-margin-top project-editor-add"
             tone="secondary"
+            disabled={draft.stages.length >= stages.length}
             onClick={() => openDialog('stages')}
           >
             + 전형 단계 추가하기
@@ -667,24 +717,28 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
             disabled={pendingImage}
             onClick={() => save(false)}
           >
-            초안 저장하기
+            저장하기
           </Button>
           <Button type="submit" disabled={pendingImage}>
             공고 미리보기
           </Button>
-          <Button
-            tone="secondary"
-            onClick={() =>
-              edited ? openDialog('leave') : void navigate('/admin/projects')
-            }
-          >
-            취소
-          </Button>
-          <Button tone="danger" onClick={() => openDialog('delete')}>
-            초안 삭제하기
+          <Button tone="danger-secondary" onClick={() => openDialog('cancel')}>
+            모집 취소하기
           </Button>
         </Actions>
       </form>
+
+      {(dialog === 'recruitStart' || dialog === 'recruitEnd') && (
+        <DateTimeDialog
+          title="모집 날짜·시간"
+          value={draft[dialog]}
+          onDismiss={closeDialog}
+          onSelect={(value) => {
+            update(dialog, value)
+            closeDialog()
+          }}
+        />
+      )}
 
       {dialog === 'activity' && (
         <Dialog
@@ -729,183 +783,232 @@ function NoticeForm({ id, initial }: { id?: string; initial?: ProjectDraft }) {
         </Dialog>
       )}
       {(dialog === 'group' || dialog === 'role') && (
-        <Dialog
-          title={
-            dialog === 'group' ? '모집 구분 추가하기' : '모집 역할 추가하기'
-          }
+        <SelectionDialog
+          title={dialog === 'group' ? '모집 구분 추가' : '모집 역할 설정'}
           onDismiss={closeDialog}
+          error={selectionError}
           actions={
-            <>
-              <Button tone="secondary" onClick={closeDialog}>
-                취소
-              </Button>
-              <Button onClick={addRecruitmentOption}>추가하기</Button>
-            </>
+            <Button onClick={addRecruitmentOption}>
+              {dialog === 'group' ? '구분 추가하기' : '역할 추가하기'}
+            </Button>
           }
         >
-          <Field
-            id="recruitment-option"
-            label={dialog === 'group' ? '모집 구분 이름' : '모집 역할 이름'}
+          <SelectionDialogNote
+            title={dialog === 'group' ? '구분과 정원' : '지원자의 역할 선호'}
           >
-            <Input
-              id="recruitment-option"
-              value={entry}
-              onChange={(event) => setEntry(event.currentTarget.value)}
-            />
-          </Field>
-          {dialog === 'group' && (
-            <Quota
-              label="구분 정원"
-              value={quantity}
-              min={1}
-              onChange={setQuantity}
-            />
-          )}
-          {selectionError && (
-            <p className="ui-field__error" role="alert">
-              {selectionError}
+            <p>
+              {dialog === 'group'
+                ? '추가된 구분의 정원을 합해 전체 정원을 계산합니다.'
+                : '역할이 있으면 지원자는 1순위를 필수로, 2순위를 선택으로 제출합니다. 최종 배정 역할은 별도로 정합니다.'}
             </p>
-          )}
-        </Dialog>
+            <div className="project-selection-fields project-editor-modal-fields">
+              <Field
+                id="recruitment-option"
+                label={dialog === 'group' ? '모집 구분' : '역할 이름'}
+              >
+                <Input
+                  id="recruitment-option"
+                  value={entry}
+                  list={
+                    dialog === 'group' ? 'recruitment-group-options' : undefined
+                  }
+                  placeholder={
+                    dialog === 'group'
+                      ? '모집 구분을 입력하세요'
+                      : '역할 이름을 입력하세요'
+                  }
+                  onChange={(event) => setEntry(event.currentTarget.value)}
+                />
+                {dialog === 'group' && (
+                  <datalist id="recruitment-group-options">
+                    {['공대', '미대', '기타']
+                      .filter(
+                        (label) =>
+                          !draft.groups.some((group) => group.label === label),
+                      )
+                      .map((label) => (
+                        <option key={label} value={label} />
+                      ))}
+                  </datalist>
+                )}
+              </Field>
+              {dialog === 'group' && (
+                <Quota
+                  label="정원"
+                  value={quantity}
+                  min={1}
+                  unit=""
+                  onChange={setQuantity}
+                />
+              )}
+            </div>
+          </SelectionDialogNote>
+        </SelectionDialog>
       )}
       {dialog === 'question' && question && (
-        <Dialog
-          title="지원서 문항 설정"
+        <SelectionDialog
+          title="지원서 문항 편집"
           onDismiss={closeDialog}
-          actions={
-            <>
-              {draft.questions.some((item) => item.id === question.id) && (
-                <Button
-                  tone="danger"
-                  onClick={() => {
-                    update(
-                      'questions',
-                      draft.questions.filter((item) => item.id !== question.id),
-                    )
-                    closeDialog()
-                  }}
-                >
-                  삭제하기
-                </Button>
-              )}
-              <Button tone="secondary" onClick={closeDialog}>
-                취소
-              </Button>
-              <Button onClick={saveQuestion}>저장하기</Button>
-            </>
-          }
+          error={selectionError}
+          actions={<Button onClick={saveQuestion}>문항 저장하기</Button>}
         >
-          <Field id="question-label" label="문항">
-            <Input
-              id="question-label"
-              value={question.label}
-              onChange={(event) =>
-                setQuestion({ ...question, label: event.currentTarget.value })
-              }
-            />
-          </Field>
-          <Field id="question-limit" label="답변 제한">
-            <Input
-              id="question-limit"
-              type="number"
-              min={1}
-              max={maxAnswerLength}
-              value={question.limit ?? maxAnswerLength}
-              onChange={(event) =>
-                setQuestion({
-                  ...question,
-                  limit: Number(event.currentTarget.value),
-                })
-              }
-            />
-          </Field>
-          <label className="project-check">
-            <input
-              type="checkbox"
-              checked={question.required}
-              onChange={(event) =>
-                setQuestion({
-                  ...question,
-                  required: event.currentTarget.checked,
-                })
-              }
-            />
-            필수 응답
-          </label>
-          {selectionError && (
-            <p className="ui-field__error" role="alert">
-              {selectionError}
-            </p>
-          )}
-        </Dialog>
-      )}
-      {dialog === 'stages' && (
-        <Dialog
-          title="전형 단계 추가하기"
-          onDismiss={closeDialog}
-          actions={<Button onClick={closeDialog}>확인</Button>}
-        >
-          <fieldset className="project-checklist">
-            <legend>진행할 전형을 선택해 주세요.</legend>
-            {stages.map((stage) => (
-              <label key={stage} className="project-check">
-                <input
-                  type="checkbox"
-                  checked={draft.stages.includes(stage)}
+          <SelectionDialogNote title="문항 설정">
+            <div className="project-selection-fields project-editor-modal-fields">
+              <Field id="question-label" label="질문 문구">
+                <Input
+                  id="question-label"
+                  value={question.label}
+                  placeholder="질문 문구를 입력하세요"
                   onChange={(event) =>
-                    update(
-                      'stages',
-                      event.currentTarget.checked
-                        ? [...draft.stages, stage]
-                        : draft.stages.filter((item) => item !== stage),
-                    )
+                    setQuestion({
+                      ...question,
+                      label: event.currentTarget.value,
+                    })
                   }
                 />
-                {stage}
-              </label>
-            ))}
-          </fieldset>
-        </Dialog>
+              </Field>
+              <Quota
+                label="답변 글자 수 제한"
+                value={question.limit ?? maxAnswerLength}
+                min={1}
+                max={maxAnswerLength}
+                step={100}
+                unit=""
+                editable
+                onChange={(limit) => setQuestion({ ...question, limit })}
+              />
+            </div>
+            <div className="project-editor-question-presets">
+              {[100, 300, 500].map((limit) => (
+                <Button
+                  key={limit}
+                  tone="secondary"
+                  onClick={() => setQuestion({ ...question, limit })}
+                >
+                  {limit}자
+                </Button>
+              ))}
+            </div>
+          </SelectionDialogNote>
+          <SelectionDialogNote title="문항 구성">
+            <p>
+              기본 문항 2개는 문구와 글자 수를 수정할 수 있습니다. 추가 문항은
+              2개까지 만들 수 있습니다.
+            </p>
+            {extraQuestion && (
+              <div className="project-editor-stage-list">
+                <label className="project-check">
+                  <input
+                    type="checkbox"
+                    checked={question.required}
+                    onChange={(event) =>
+                      setQuestion({
+                        ...question,
+                        required: event.currentTarget.checked,
+                      })
+                    }
+                  />
+                  필수 응답
+                </label>
+                {questionIndex >= 0 && (
+                  <Button
+                    tone="danger-secondary"
+                    onClick={() => {
+                      update(
+                        'questions',
+                        draft.questions.filter(
+                          (item) => item.id !== question.id,
+                        ),
+                      )
+                      closeDialog()
+                    }}
+                  >
+                    추가 문항 삭제하기
+                  </Button>
+                )}
+              </div>
+            )}
+          </SelectionDialogNote>
+        </SelectionDialog>
       )}
-      {dialog === 'leave' && (
-        <Dialog
-          title="작성 중인 내용을 나가시겠습니까?"
-          className="project-dialog--compact"
+      {dialog === 'stages' && (
+        <SelectionDialog
+          title="전형 단계 설정"
           onDismiss={closeDialog}
-          actions={
-            <>
-              <Button tone="secondary" onClick={closeDialog}>
-                계속 작성하기
-              </Button>
-              <Button
-                tone="danger"
-                onClick={() => void navigate('/admin/projects')}
-              >
-                저장 없이 나가기
-              </Button>
-            </>
-          }
+          error={selectionError}
+          actions={<Button onClick={addStage}>단계 추가하기</Button>}
         >
-          <p>저장하지 않은 입력 내용이 사라집니다.</p>
-        </Dialog>
+          <SelectionDialogNote title="단계 추가">
+            <p>
+              동일 전형은 여러 번 사용할 수 없습니다. 최종 결과 발표는 항상
+              마지막에 위치합니다.
+            </p>
+            <div className="project-selection-fields project-editor-modal-fields">
+              <Field id="stage-type" label="전형 유형">
+                <Select
+                  id="stage-type"
+                  value={entry}
+                  onChange={(event) => setEntry(event.currentTarget.value)}
+                >
+                  <option value="">지원서 심사 / 면접 / 운영진 검토</option>
+                  {stages
+                    .filter((stage) => !draft.stages.includes(stage))
+                    .map((stage) => (
+                      <option value={stage} key={stage}>
+                        {stage === '서류' ? '지원서 심사' : stage}
+                      </option>
+                    ))}
+                </Select>
+              </Field>
+              <Field id="stage-order" label="순서">
+                <Select
+                  id="stage-order"
+                  value={quantity}
+                  onChange={(event) =>
+                    setQuantity(Number(event.currentTarget.value))
+                  }
+                >
+                  {Array.from(
+                    { length: draft.stages.length + 1 },
+                    (_, index) => (
+                      <option key={index + 1} value={index + 1}>
+                        {index + 1}차
+                      </option>
+                    ),
+                  )}
+                </Select>
+              </Field>
+            </div>
+          </SelectionDialogNote>
+        </SelectionDialog>
+      )}
+      {dialog === 'cancel' && (
+        <RecruitmentCancellationDialog
+          onDismiss={closeDialog}
+          onConfirm={() => {
+            void navigate('/admin/projects')
+          }}
+        />
       )}
       {dialog === 'delete' && (
         <Dialog
-          title="초안을 삭제하시겠습니까?"
-          className="project-dialog--compact"
+          title="정말 삭제하시겠습니까?"
+          className="project-dialog--compact project-draft-delete-dialog"
           onDismiss={closeDialog}
           actions={
             <>
               <Button tone="secondary" onClick={closeDialog}>
                 취소
               </Button>
-              <Button tone="danger" onClick={confirmDelete}>
-                초안 삭제하기
+              <Button tone="danger-secondary" onClick={confirmDelete}>
+                삭제하기
               </Button>
             </>
           }
         >
-          <p>삭제한 초안은 복구할 수 없습니다.</p>
+          <p>
+            아직 게시되지 않은 초안을 삭제합니다. 이 작업은 되돌릴 수 없습니다.
+          </p>
           {selectionError && (
             <p className="ui-field__error" role="alert">
               {selectionError}
@@ -921,12 +1024,20 @@ function Quota({
   label,
   value,
   min = 0,
+  max,
+  step = 1,
+  unit = '명',
+  editable = false,
   disabled = false,
   onChange,
 }: {
   label: string
   value: number
   min?: number
+  max?: number
+  step?: number
+  unit?: string
+  editable?: boolean
   disabled?: boolean
   onChange: (value: number) => void
 }) {
@@ -938,16 +1049,27 @@ function Quota({
           type="button"
           aria-label={`${label} 줄이기`}
           disabled={disabled || value <= min}
-          onClick={() => onChange(value - 1)}
+          onClick={() => onChange(Math.max(min, value - step))}
         >
           −
         </button>
-        <output>{value ? `${value}명` : '미설정'}</output>
+        {editable ? (
+          <input
+            aria-label={label}
+            type="number"
+            min={min}
+            max={max}
+            value={value || ''}
+            onChange={(event) => onChange(Number(event.currentTarget.value))}
+          />
+        ) : (
+          <output>{value ? value + unit : '미설정'}</output>
+        )}
         <button
           type="button"
           aria-label={`${label} 늘리기`}
-          disabled={disabled}
-          onClick={() => onChange(value + 1)}
+          disabled={disabled || (max !== undefined && value >= max)}
+          onClick={() => onChange(Math.min(max ?? Infinity, value + step))}
         >
           +
         </button>

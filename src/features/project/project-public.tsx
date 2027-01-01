@@ -13,9 +13,10 @@ import {
   Panel,
   Select,
 } from '../../components/ui/controls'
-import { formatDay, getApplyBlock, getRecruitmentStatus } from './project-data'
+import { formatDay, getApplyBlock } from './project-data'
 import type { ApplyBlock } from './project-data'
 import { useProjectDemo } from './project-demo-store'
+import { managedStatus } from './project-selection-data'
 import {
   Actions,
   Artwork,
@@ -26,7 +27,7 @@ import {
 } from './project-shared'
 
 const pageSize = 6
-const statuses = ['모집 예정', '모집 중', '마감', '진행 중', '완료']
+const statuses = ['모집 예정', '모집 중', '마감', '진행 중', '완료', '취소']
 
 function listReturn(value: unknown) {
   return typeof value === 'string' &&
@@ -37,15 +38,21 @@ function listReturn(value: unknown) {
 
 export function ProjectList({ archive = false }: { archive?: boolean }) {
   const notices = useProjectDemo((state) => state.notices)
+  const selections = useProjectDemo((state) => state.selections)
   const [parameters, setParameters] = useSearchParams()
   const location = useLocation()
   const status = parameters.get('status') ?? ''
   const semester = parameters.get('semester') ?? ''
   const query = parameters.get('q') ?? ''
 
-  const published = notices.filter((notice) => notice.publishedAt)
+  const published = notices
+    .filter((notice) => notice.publishedAt)
+    .map((notice) => ({
+      ...notice,
+      status: managedStatus(notice, selections[notice.id]),
+    }))
   const available = published.filter(
-    (notice) => archive || getRecruitmentStatus(notice.draft) === '모집 중',
+    (notice) => archive || notice.status === '모집 중',
   )
   const semesters = Array.from(
     new Set(available.map((notice) => notice.draft.semester)),
@@ -53,9 +60,9 @@ export function ProjectList({ archive = false }: { archive?: boolean }) {
     .sort()
     .reverse()
   const matches = available.filter(
-    ({ draft }) =>
+    ({ draft, status: noticeStatus }) =>
       (!semester || semester === draft.semester) &&
-      (!status || status === getRecruitmentStatus(draft)) &&
+      (!status || status === noticeStatus) &&
       (!query.trim() ||
         `${draft.title} ${draft.description}`
           .toLocaleLowerCase()
@@ -170,14 +177,14 @@ export function ProjectList({ archive = false }: { archive?: boolean }) {
         </Panel>
       ) : (
         <ul className="project-card-list" aria-label="Project 목록">
-          {shown.map(({ id, draft }) => (
+          {shown.map(({ id, draft, status: noticeStatus }) => (
             <li key={id} className="project-card">
               <Artwork value={draft.cover} style="cover" />
               <div className="project-card__body">
                 <h2>{draft.title}</h2>
                 <p className="project-card__summary">{draft.description}</p>
                 <p>
-                  {draft.semester} · {getRecruitmentStatus(draft)} ·{' '}
+                  {draft.semester} · {noticeStatus} ·{' '}
                   {formatDay(draft.recruitEnd)} 마감
                 </p>
               </div>
@@ -239,6 +246,7 @@ export function ProjectDetail() {
     state.notices.find((item) => item.id === projectId && item.publishedAt),
   )
   const account = useProjectDemo((state) => state.account)
+  const selection = useProjectDemo((state) => state.selections[projectId ?? ''])
   const setAccount = useProjectDemo((state) => state.setAccount)
   const previousApplication = useProjectDemo((state) =>
     state.applications.find(
@@ -259,7 +267,7 @@ export function ProjectDetail() {
       />
     )
   const { draft } = notice
-  const status = getRecruitmentStatus(draft)
+  const status = managedStatus(notice, selection)
 
   function startApplication() {
     const reason = getApplyBlock(draft, account)
@@ -270,7 +278,7 @@ export function ProjectDetail() {
   return (
     <div className="project-detail-view">
       <PageHeading title={draft.title} />
-      <NoticeContent draft={draft} />
+      <NoticeContent draft={draft} status={status} />
       <Actions compact>
         <ButtonLink tone="secondary" to={returnTo}>
           &lt; Project 목록으로 돌아가기
@@ -285,7 +293,9 @@ export function ProjectDetail() {
               ? '지원하기'
               : status === '모집 예정'
                 ? '모집 시작 전'
-                : '모집 마감'}
+                : status === '마감'
+                  ? '모집 마감'
+                  : status}
           </Button>
         )}
       </Actions>

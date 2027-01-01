@@ -9,13 +9,20 @@ import {
   ProjectApply,
   ProjectSubmission,
 } from './features/project/project-application'
+import {
+  ProjectCompletions,
+  ProjectMyPage,
+} from './features/project/project-my-page'
+import { ProjectOperations } from './features/project/project-operations'
 import { ProjectDetail, ProjectList } from './features/project/project-public'
+import { ProjectSelection } from './features/project/project-selection'
 import {
   AdminOnly,
   MessagePage,
   ProjectLayout,
 } from './features/project/project-shared'
 import './features/project/project.css'
+import './features/project/project-selection.css'
 
 export default function App() {
   return (
@@ -27,6 +34,8 @@ export default function App() {
         <Route path="projects/:projectId" element={<ProjectDetail />} />
         <Route path="projects/:projectId/apply" element={<ProjectApply />} />
         <Route path="projects/applications" element={<ProjectApplications />} />
+        <Route path="mypage" element={<ProjectMyPage />} />
+        <Route path="mypage/completions" element={<ProjectCompletions />} />
         <Route
           path="projects/applications/:applicationId"
           element={<ProjectSubmission />}
@@ -56,6 +65,22 @@ export default function App() {
           element={
             <AdminOnly>
               <AdminProjectEditor />
+            </AdminOnly>
+          }
+        />
+        <Route
+          path="admin/projects/:projectId/selection"
+          element={
+            <AdminOnly>
+              <ProjectSelection />
+            </AdminOnly>
+          }
+        />
+        <Route
+          path="admin/projects/:projectId/operations"
+          element={
+            <AdminOnly>
+              <ProjectOperations />
             </AdminOnly>
           }
         />

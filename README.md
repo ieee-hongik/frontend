@@ -71,6 +71,20 @@ npm run build
 - `/projects/applications?tab=ended&demo=member`에서 종료된 지원의 불합격 및 보관 종료 데모를 확인할 수 있습니다.
 - 라우트에서 기존 TanStack Query 개발 도구를 사용하려면 URL에 `?query-devtools`를 붙입니다.
 
+### Project 심사부터 참여 완료까지
+
+1. `/admin/projects/act-selection/selection?demo=admin`에서 ACT 페스티벌을 엽니다. **판정 공개하기**로 미결정 차단을 확인한 뒤 **22 김동규**와 **23 이서윤**을 선택해 일괄 통과로 판정하고 **판정 저장하기 → 판정 공개하기**를 누릅니다.
+2. 면접에서 **22 김동규**와 **24 박민서**의 판정을 **통과**로 바꾼 뒤 **내부 판정 저장하기 → 면접 결과 공개하기**를 누릅니다. 운영진 검토의 **검토 결과 공개하기**를 누르면 최종으로 이동합니다.
+3. **최종 판정하기**에서 **24 박민서**를 **최종 불합격**으로 저장하고 **최종 결과 공개하기**를 누릅니다. 학회원 계정의 `/projects/applications?tab=ended&demo=member`에서 **ACT 페스티벌 · 최종 합격**의 결과를 확인합니다.
+4. `/admin/projects/act-selection/operations?demo=admin&demoAfterDeadline=1`을 열면 시연 공고의 참여 포기 마감이 지난 상태가 됩니다. **시작 조건 확인하기 → 활동 시작하기**를 누릅니다. 하차를 확인하려면 **23 이서윤**을 상태 관리에서 하차 처리합니다.
+5. **활동 종료하기 → 종료 확정하기**를 누르고 `/mypage?demo=member`의 **참여 완료 이력**과 **전체 이력 조회하기**를 확인합니다.
+
+학회원 데모 계정은 22 김동규의 지원에 연결됩니다. 3단계에서 참여 포기를 제출하면 해당 계정은 완료 이력에 포함되지 않습니다. 결과 공개 전에는 **진행 중 지원**에 접수 내역만 표시됩니다.
+
+관리자 목록의 **ACT 페스티벌 (활동 예정 데모)**와 **ACT 페스티벌 (운영·종료 데모)**의 **참여자 관리**에서는 각각 시작 확인과 활동 종료 화면을 곧바로 확인할 수 있습니다. 게시한 공고의 대표 공고 지정은 **공고 관리 → 게시 설정**에서 변경하고, 미게시 초안은 **이어서 작성하기 → 프로젝트 기본 정보 → 초안 삭제하기**에서 삭제합니다.
+
+**공개 결과 정정**은 `/admin/projects/act-result-correction/selection?stage=3&demo=admin`에서 확인할 수 있습니다. **공개 결과 정정하기**에서 **22 김동규 / 1차 지원서**를 선택하고 **탈락 → 통과**, 정정 사유를 확인한 뒤 **정정 내용 확인하기**를 누릅니다. `/projects/applications?demo=member`의 결과 정정 데모 카드에서 정정 안내와 통과 결과를 확인합니다. 참여 확정 이후의 비활성 상태는 `/admin/projects/act-operations-ready/selection?demo=admin`에서 확인할 수 있습니다.
+
 ### 다른 기능에서 UI 재사용
 
 `src/components/ui/controls.tsx`에서 `Button`, `ButtonLink`, `Field`, `Input`,

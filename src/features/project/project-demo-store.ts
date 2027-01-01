@@ -15,6 +15,15 @@ import type {
   ProjectNotice,
 } from './project-data'
 
+import {
+  changeSelection,
+  emptySelection,
+  selectionApplicants,
+  projectDemoIds,
+  projectSelectionFixtures,
+} from './project-selection-data'
+import type { Selection, SelectionAction } from './project-selection-data'
+
 const storageKey = 'ieee-project-demo-v1'
 const accountKey = 'ieee-project-demo-account'
 
@@ -23,10 +32,12 @@ type Workspace = {
   notices: ProjectNotice[]
   applications: Application[]
   demoWithdrawals: Partial<Record<DemoAccount, Record<string, DemoWithdrawal>>>
+  selections: Record<string, Selection>
 }
 type Result<T> = { value: T } | { error: string; block?: ApplyBlock }
 
 function readWorkspace(): Workspace {
+  let loaded: Partial<Workspace> = {}
   try {
     const stored = localStorage.getItem(storageKey)
     if (stored) {
@@ -35,16 +46,34 @@ function readWorkspace(): Workspace {
         Array.isArray(workspace.notices) &&
         Array.isArray(workspace.applications)
       )
-        return {
-          notices: workspace.notices,
-          applications: workspace.applications,
-          demoWithdrawals: workspace.demoWithdrawals ?? {},
-        }
+        loaded = workspace
     }
   } catch {
     // A fresh demo also works when browser storage is unavailable.
   }
-  return { notices: demoNotices(), applications: [], demoWithdrawals: {} }
+  const workspace: Workspace = {
+    notices: loaded.notices ?? demoNotices(),
+    applications: loaded.applications ?? [],
+    demoWithdrawals: loaded.demoWithdrawals ?? {},
+    selections: loaded.selections ?? {},
+  }
+  const missing = projectDemoIds.filter(
+    (id) => !workspace.notices.some((item) => item.id === id),
+  )
+  if (!missing.length) return workspace
+  for (const fixture of projectSelectionFixtures()) {
+    if (!missing.includes(fixture.notice.id)) continue
+    workspace.notices = [...workspace.notices, fixture.notice]
+    workspace.applications = [
+      ...workspace.applications,
+      ...fixture.applications,
+    ]
+    workspace.selections = {
+      ...workspace.selections,
+      [fixture.notice.id]: fixture.selection,
+    }
+  }
+  return workspace
 }
 
 function readAccount(): DemoAccount {
@@ -66,9 +95,12 @@ function readAccount(): DemoAccount {
 type ProjectDemo = Workspace & {
   account: DemoAccount
   setAccount: (account: DemoAccount) => void
+  updateSelection: (noticeId: string, action: SelectionAction) => Result<string>
   saveDraft: (draft: ProjectDraft, id?: string) => Result<string>
   removeDraft: (id: string) => Result<string>
   publish: (id: string) => Result<string>
+  setFeatured: (id: string, featured: boolean) => Result<string>
+  cancelRecruitment: (id: string, reason: string) => Result<string>
   submit: (
     id: string,
     input: ApplicationInput,
@@ -83,8 +115,14 @@ type ProjectDemo = Workspace & {
 
 export const useProjectDemo = create<ProjectDemo>((set, get) => {
   function saveWorkspace<T>(changes: Partial<Workspace>, value: T): Result<T> {
-    const { notices, applications, demoWithdrawals } = get()
-    const workspace = { notices, applications, demoWithdrawals, ...changes }
+    const { notices, applications, demoWithdrawals, selections } = get()
+    const workspace = {
+      notices,
+      applications,
+      demoWithdrawals,
+      selections,
+      ...changes,
+    }
     try {
       localStorage.setItem(storageKey, JSON.stringify(workspace))
     } catch {
@@ -100,6 +138,71 @@ export const useProjectDemo = create<ProjectDemo>((set, get) => {
   return {
     ...readWorkspace(),
     account: readAccount(),
+    setFeatured: (id, featured) => {
+      const { account, notices } = get()
+      const notice = notices.find((candidate) => candidate.id === id)
+      if (
+        account !== 'admin' ||
+        !notice?.publishedAt ||
+        notice.recruitmentCancellation
+      ) {
+        return { error: '대표 공고 설정을 변경할 수 없습니다.' }
+      }
+      return saveWorkspace(
+        {
+          notices: notices.map((candidate) =>
+            candidate.id === id
+              ? { ...candidate, draft: { ...candidate.draft, featured } }
+              : candidate,
+          ),
+        },
+        id,
+      )
+    },
+    cancelRecruitment: (id, reason) => {
+      const { account, notices, selections } = get()
+      const notice = notices.find((candidate) => candidate.id === id)
+      if (
+        account !== 'admin' ||
+        !notice?.publishedAt ||
+        notice.recruitmentCancellation ||
+        selections[id]?.published.length ||
+        !['모집 예정', '모집 중'].includes(getRecruitmentStatus(notice.draft))
+      ) {
+        return { error: '모집 예정이거나 모집 중인 공고만 취소할 수 있습니다.' }
+      }
+      if (!reason.trim()) return { error: '취소 사유를 입력해 주세요.' }
+      return saveWorkspace(
+        {
+          notices: notices.map((candidate) =>
+            candidate.id === id
+              ? {
+                  ...candidate,
+                  recruitmentCancellation: {
+                    at: new Date().toISOString(),
+                    reason: reason.trim(),
+                  },
+                }
+              : candidate,
+          ),
+        },
+        id,
+      )
+    },
+    updateSelection: (id, action) => {
+      const { account, applications, notices, selections } = get()
+      const notice = notices.find((candidate) => candidate.id === id)
+      if (!notice) return { error: '프로젝트 공고를 찾을 수 없습니다.' }
+      const result = changeSelection(
+        notice,
+        selectionApplicants(applications, id),
+        selections[id] ?? emptySelection,
+        action,
+        account,
+      )
+      if (typeof result === 'string') return { error: result }
+      return saveWorkspace({ selections: { ...selections, [id]: result } }, id)
+    },
     setAccount: (account) => {
       try {
         sessionStorage.setItem(accountKey, account)
@@ -194,6 +297,8 @@ export const useProjectDemo = create<ProjectDemo>((set, get) => {
       const { account, applications, notices } = get()
       const notice = notices.find((item) => item.id === id && item.publishedAt)
       if (!notice) return { error: '공개된 공고를 찾을 수 없습니다.' }
+      if (notice.recruitmentCancellation)
+        return { error: '모집이 취소된 공고입니다.', block: 'closed' }
       const duplicate = applications.find(
         (item) => item.noticeId === id && item.account === account,
       )
@@ -244,7 +349,12 @@ export const useProjectDemo = create<ProjectDemo>((set, get) => {
         (item) => item.id === id && item.account === account,
       )
       const notice = notices.find((item) => item.id === application?.noticeId)
-      if (!application || !notice || application.cancelledAt)
+      if (
+        !application ||
+        !notice ||
+        application.cancelledAt ||
+        notice.recruitmentCancellation
+      )
         return { error: '지원 내역을 찾을 수 없습니다.' }
       if (getRecruitmentStatus(notice.draft) !== '모집 중')
         return { error: '모집 마감 후에는 지원을 취소할 수 없습니다.' }
@@ -262,3 +372,14 @@ export const useProjectDemo = create<ProjectDemo>((set, get) => {
     },
   }
 })
+
+function syncWorkspace(event: StorageEvent) {
+  if (event.key === storageKey && event.newValue) {
+    useProjectDemo.setState(readWorkspace())
+  }
+}
+
+window.addEventListener('storage', syncWorkspace)
+import.meta.hot?.dispose(() =>
+  window.removeEventListener('storage', syncWorkspace),
+)

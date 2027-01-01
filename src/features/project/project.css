@@ -371,15 +371,6 @@
   outline: 2px solid var(--ui-primary);
   outline-offset: 2px;
 }
-.project-checklist {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-}
-.project-checklist legend {
-  margin-bottom: 8px;
-  color: var(--ui-secondary-ink);
-}
 .project-application-form textarea.ui-control {
   resize: none;
   field-sizing: content;
@@ -465,25 +456,6 @@
 .project-editor .ui-control {
   background: #fff;
 }
-.project-date-field {
-  position: relative;
-}
-.project-date-field[data-empty='true']
-  .ui-control:not(:focus)::-webkit-datetime-edit {
-  color: transparent;
-}
-.project-date-field span {
-  position: absolute;
-  inset: 0 auto 0 14px;
-  display: flex;
-  align-items: center;
-  color: #46566b;
-  font-size: 14px;
-  pointer-events: none;
-}
-.project-date-field:focus-within span {
-  visibility: hidden;
-}
 .project-field-trigger {
   justify-content: space-between;
   min-height: 48px;
@@ -552,9 +524,6 @@
 }
 .project-editor-upload p {
   font-size: 14px;
-}
-.project-editor-upload input {
-  width: 100%;
 }
 .project-editor-upload .project-artwork {
   max-width: 150px;
@@ -836,13 +805,19 @@
     color: #000;
   }
   .project-shell .project-header,
-  .project-shell main > :not(dialog[open]) {
+  .project-shell main > :not(dialog[open], :has(dialog[open])),
+  .project-selection:has(.project-selection-dialog[open])
+    > :not(.project-stack),
+  .project-selection
+    .project-stack:has(.project-selection-dialog[open])
+    > :not(dialog[open]) {
     display: none;
   }
   .project-shell .ui-dialog[open] {
     position: static;
     width: 100%;
     max-height: none;
+    margin: 0;
     border: 0;
     box-shadow: none;
     background: white;
@@ -851,4 +826,135 @@
   .project-shell .ui-dialog__actions {
     display: none;
   }
+}
+
+.project-draft-settings {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.project-draft-delete-dialog .ui-dialog__actions {
+  justify-content: flex-start;
+}
+
+.project-editor-modal-fields {
+  margin-top: 14px;
+}
+
+.project-editor-modal-fields .ui-control,
+.project-editor-modal-fields .project-quota__control {
+  min-height: 50px;
+}
+
+.project-quota__control input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-ink);
+  font: inherit;
+  text-align: center;
+  appearance: textfield;
+}
+
+.project-quota__control input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.project-editor-question-presets,
+.project-editor-stage-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.project-editor-question-presets > .ui-button {
+  flex: 0 1 220px;
+}
+
+.project-markdown {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.project-markdown > :first-child {
+  margin-top: 0;
+}
+
+.project-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.project-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1em 0 0.5em;
+  color: var(--ui-ink);
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.project-markdown h1 {
+  font-size: 1.8em;
+}
+.project-markdown h2 {
+  font-size: 1.5em;
+}
+.project-markdown h3 {
+  font-size: 1.25em;
+}
+
+.project-markdown :is(ul, ol) {
+  padding-inline-start: 1.6em;
+  margin-block: 0.7em;
+}
+
+.project-markdown ul {
+  list-style: disc;
+}
+.project-markdown ol {
+  list-style: decimal;
+}
+
+.project-markdown :is(p, blockquote, pre, table) {
+  margin-block: 0.7em;
+}
+
+.project-markdown a {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+.project-markdown blockquote {
+  border-left: 3px solid #94a3b8;
+  padding-left: 1em;
+}
+
+.project-markdown pre {
+  overflow-x: auto;
+  background: #eef2f7;
+  padding: 12px;
+}
+
+.project-markdown code {
+  border-radius: 4px;
+  background: #eef2f7;
+  padding-inline: 4px;
+}
+
+.project-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.project-markdown :is(th, td) {
+  padding: 0.35em 0.65em;
+  border: 1px solid #cbd5e1;
+}
+
+.project-markdown img {
+  max-width: 100%;
+  height: auto;
 }
