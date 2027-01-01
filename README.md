@@ -58,6 +58,29 @@ npm run build
 
 빌드 결과는 dist 폴더에 생성됩니다.
 
+## Project 공고·지원 데모
+
+- 방문자 모집 목록은 `/projects?demo=guest`, 학회원 모집 목록은 `/projects?demo=member`에서 시작합니다.
+- `/admin/projects?demo=admin`에서 **메이커스 스튜디오**의 **이어서 작성하기**를 열어
+  공고를 미리보기하고 게시할 수 있습니다.
+- **공개 공고 보기**로 이동하고 상단의 **Logout → Log in**으로 학회원 계정으로 전환합니다.
+  지원 완료 화면의 **지원 현황 조회하기**에서 제출본을 열 수 있습니다.
+- 전체 목록에는 마감된 **컴퓨터 비전 워크숍** 공고가 있습니다. 모집 중인 공고의 주소에
+  `?demo=student` 또는 `?demo=restricted`를 붙이면 자격 안내를 확인할 수 있습니다.
+- 공고와 제출본은 브라우저 로컬 저장소에 저장됩니다. 데모 계정 전환은 현재 탭에 적용됩니다.
+- `/projects/applications?tab=ended&demo=member`에서 종료된 지원의 불합격 및 보관 종료 데모를 확인할 수 있습니다.
+- 라우트에서 기존 TanStack Query 개발 도구를 사용하려면 URL에 `?query-devtools`를 붙입니다.
+
+### 다른 기능에서 UI 재사용
+
+`src/components/ui/controls.tsx`에서 `Button`, `ButtonLink`, `Field`, `Input`,
+`Select`, `Textarea`, `Panel`, `Dialog`를 가져올 수 있습니다. 버튼 모양은
+`tone`으로 선택합니다. `Field`와 입력 컨트롤에 같은 `id`, `error`, `hint`를
+넘기면 라벨과 입력 안내가 연결됩니다. 색상은 `src/components/ui/ui.css`의
+`--ui-*` 변수에서 관리합니다.
+
+Project 전용 화면, 스타일, 모집·지원 규칙은 `src/features/project/`에 있습니다.
+
 ## 브랜치 규칙
 
 | 브랜치         | 용도                     |
